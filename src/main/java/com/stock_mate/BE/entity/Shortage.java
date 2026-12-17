@@ -9,8 +9,8 @@ import lombok.Setter;
 import lombok.experimental.FieldDefaults;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
-import java.util.logging.Level;
 
 @Entity
 @FieldDefaults(level = AccessLevel.PRIVATE)
@@ -30,26 +30,26 @@ public class Shortage {
     @Enumerated(EnumType.STRING)
     MaterialType materialType;
 
-    //Chỉ 1 trong 2 rawMaterial & semiFinishProduct mới có value
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "rmID")
     RawMaterial rawMaterial;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "sfgID")
-    SemiFinishProduct semiFinishProduct;
+    // Hệ thống không còn dùng bán thành phẩm
+//    @ManyToOne(fetch = FetchType.LAZY)
+//    @JoinColumn(name = "sfgID")
+//    SemiFinishProduct semiFinishProduct;
 
     // Số lượng cần thiết cho đơn hàng
-    @Column(nullable = false)
-    Integer requiredQuantity;
+    @Column(nullable = false, precision = 15, scale = 4)
+    BigDecimal requiredQuantity;
 
     // Số lượng hiện có trong kho
-    @Column(nullable = false)
-    Integer availableQuantity;
+    @Column(nullable = false, precision = 15, scale = 4)
+    BigDecimal availableQuantity;
 
     // Số lượng thiếu
-    @Column(nullable = false)
-    Integer shortageQuantity;
+    @Column(nullable = false, precision = 15, scale = 4)
+    BigDecimal shortageQuantity;
 
     // Phần trăm thiếu (tính theo loại nguyên liệu)
     @Column(precision = 5, scale = 2)
@@ -76,30 +76,29 @@ public class Shortage {
         updateDate = LocalDate.now();
     }
 
-    //Tính sai số/hao phí
-    private void calculateShortage() {
-        if(requiredQuantity != null && availableQuantity != null) {
-            shortageQuantity = Math.max(0, requiredQuantity - availableQuantity);
+    //Tính số lượng thiếu và phần trăm thiếu
+    public void calculateShortage() {
+        if (requiredQuantity != null && availableQuantity != null) {
+            shortageQuantity = requiredQuantity.subtract(availableQuantity).max(BigDecimal.ZERO);
 
-            if(requiredQuantity > 0){
-                shortagePercentage = BigDecimal.valueOf(shortageQuantity * 100 / requiredQuantity)
-                        .setScale(2, BigDecimal.ROUND_HALF_UP);
+            if (requiredQuantity.compareTo(BigDecimal.ZERO) > 0) {
+                shortagePercentage = shortageQuantity
+                        .multiply(BigDecimal.valueOf(100))
+                        .divide(requiredQuantity, 2, RoundingMode.HALF_UP);
             }
         }
     }
 
-    public String getMaterialName(){
-        return materialType == MaterialType.RAW_MATERIAL ?
-                rawMaterial.getName() : semiFinishProduct.getName();
+    public String getMaterialName() {
+        return rawMaterial != null ? rawMaterial.getName() : null;
     }
 
-    public String getMaterialID(){
-        return materialType == MaterialType.RAW_MATERIAL ?
-                rawMaterial.getRmID() : semiFinishProduct.getSfgID();
+    public String getMaterialID() {
+        return rawMaterial != null ? rawMaterial.getRmID() : null;
     }
 
-    public boolean isShortage(){
-        return shortageQuantity != null && shortageQuantity > 0;
+    public boolean isShortage() {
+        return shortageQuantity != null && shortageQuantity.compareTo(BigDecimal.ZERO) > 0;
     }
 
 }

@@ -1,6 +1,13 @@
 package com.stock_mate.BE.dto.response;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.stock_mate.BE.enums.DimensionType;
+import com.stock_mate.BE.enums.EntityStatus;
+import com.stock_mate.BE.enums.RawMaterialCategory;
+import com.stock_mate.BE.enums.RawMaterialType;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
 
 public record RawMaterialResponse(
         String rmID,
@@ -8,13 +15,20 @@ public record RawMaterialResponse(
         String name,
         String description,
         String image,
-        String category,
-        String dimension,
-        Integer thickness,
+        RawMaterialType type,
+        RawMaterialCategory category,
+        String mdfResource,
+        String mica,
+        DimensionType dimensionType,
+        BigDecimal length,
+        BigDecimal width,
+        BigDecimal height,
+        BigDecimal thickness,
+        String unit,
         @JsonFormat(pattern = "dd-MM-yyyy")
-        String createDate,
+        LocalDate createDate,
         @JsonFormat(pattern = "dd-MM-yyyy")
-        String updateDate,
-        int status,
-        RawMaterialMediaResponse[] mediaList) {
+        LocalDate updateDate,
+        EntityStatus status
+) {
 }

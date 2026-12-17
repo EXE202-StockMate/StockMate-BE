@@ -1,9 +1,7 @@
 package com.stock_mate.BE.dto.response;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
-import com.stock_mate.BE.entity.Role;
 import com.stock_mate.BE.enums.UserStatus;
-import org.apache.catalina.Manager;
 
 import java.time.LocalDate;
 
@@ -14,7 +12,7 @@ public record UserResponse(
         UserStatus status,
         //String password,
         String role,
-        String manager,
+        UserSimpleResponse manager,
         @JsonFormat(pattern = "dd-MM-yyyy")
         LocalDate createDate,
         @JsonFormat(pattern = "dd-MM-yyyy")

@@ -7,6 +7,11 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.experimental.FieldDefaults;
 
+import java.math.BigDecimal;
+
+/**
+ * Định mức vật tư: lượng vật tư cần cho 1 sản phẩm.
+ */
 @Entity
 @FieldDefaults(level = AccessLevel.PRIVATE)
 @Getter
@@ -21,19 +26,22 @@ public class BOMItem {
     @JoinColumn(name = "headerID")
     BOMHeader bomHeader;
 
+    // Luôn là RAW_MATERIAL (không còn bán thành phẩm)
     @Enumerated(EnumType.STRING)
     MaterialType materialType;
 
-    //chỉ 1 trong 2 sẽ có giá trị
     @ManyToOne
     @JoinColumn(name = "rmID")
     RawMaterial rawMaterial;
 
-    @ManyToOne
-    @JoinColumn(name = "sfgID")
-    SemiFinishProduct semiFinishProduct;
+    // Hệ thống không còn dùng bán thành phẩm
+//    @ManyToOne
+//    @JoinColumn(name = "sfgID")
+//    SemiFinishProduct semiFinishProduct;
 
-    int quantity;
+    // Định mức trên 1 sản phẩm, cho phép số lẻ (vd: 0.1 thùng, 0.25 tấm)
+    @Column(precision = 15, scale = 4, nullable = false)
+    BigDecimal quantity;
     String unit;
     String note;
 

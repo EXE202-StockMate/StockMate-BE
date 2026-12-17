@@ -8,11 +8,9 @@ import com.stock_mate.BE.exception.ErrorCode;
 import com.stock_mate.BE.mapper.FinishProductMapper;
 import com.stock_mate.BE.mapper.RawMaterialMapper;
 import com.stock_mate.BE.mapper.RequisitionMapper;
-import com.stock_mate.BE.mapper.SemiFinishProductMapper;
 import com.stock_mate.BE.repository.FinishProductRepository;
 import com.stock_mate.BE.repository.RawMaterialRepository;
 import com.stock_mate.BE.repository.RequisitionRepository;
-import com.stock_mate.BE.repository.SemiFinishProductRepository;
 import com.stock_mate.BE.service.filter.BaseSpecificationService;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +21,7 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.function.Function;
 
@@ -39,10 +38,11 @@ public class RequisitionService extends BaseSpecificationService<Requisition, Re
     RawMaterialRepository rawMaterialRepository;
     @Autowired
     RawMaterialMapper rawMaterialMapper;
-    @Autowired
-    SemiFinishProductMapper semiFinishProductMapper;
-    @Autowired
-    SemiFinishProductRepository semiFinishProductRepository;
+    // Hệ thống không còn dùng bán thành phẩm
+//    @Autowired
+//    SemiFinishProductMapper semiFinishProductMapper;
+//    @Autowired
+//    SemiFinishProductRepository semiFinishProductRepository;
     @Autowired
     FinishProductRepository finishProductRepository;
     @Autowired
@@ -62,17 +62,15 @@ public class RequisitionService extends BaseSpecificationService<Requisition, Re
     @Override
     protected Specification<Requisition> buildSpecification(String searchTerm) {
         return (root, query, cb) -> {
-            //if searchTerm is null => no condition
             if (searchTerm == null || searchTerm.trim().isEmpty()) {
                 return cb.conjunction();
             }
-            String search = searchTerm.trim();
 
-            String searchPattern = "%" + searchTerm.toLowerCase() + "%";
+            String searchPattern = "%" + searchTerm.trim().toLowerCase() + "%";
             return cb.or(
-                    cb.like(cb.lower(root.get("type")), searchPattern),
-                    cb.like(cb.lower(root.get("unit")), searchPattern),
-                    cb.like(cb.lower(root.get("note")), searchPattern)
+                    cb.like(cb.lower(root.get("type").as(String.class)), searchPattern),
+                    cb.like(cb.lower(cb.coalesce(root.get("unit"), "")), searchPattern),
+                    cb.like(cb.lower(cb.coalesce(root.get("note"), "")), searchPattern)
             );
         };
     }
@@ -88,11 +86,11 @@ public class RequisitionService extends BaseSpecificationService<Requisition, Re
 
         Requisition r = new Requisition();
 
-        // luu id vat lieu/san pham vao materialID
+        // Lưu id vật liệu/sản phẩm vào materialID
         r.setMaterialID(request.materialID());
         r.setType(request.type());
 
-        if(request.quantity() <= 0){
+        if (request.quantity() == null || request.quantity().compareTo(BigDecimal.ZERO) <= 0) {
             throw new AppException(ErrorCode.INVALID_QUANTITY, "Số lượng phải lớn hơn 0");
         }
 
@@ -103,7 +101,6 @@ public class RequisitionService extends BaseSpecificationService<Requisition, Re
         r.setUpdateDate(LocalDate.now());
         requisitionRepository.save(r);
 
-        //map de response ve co chua rawMaterial/SemiFinishProduct/FinishProduct
         return mapProductMaterial(r);
     }
 
@@ -114,7 +111,7 @@ public class RequisitionService extends BaseSpecificationService<Requisition, Re
         );
         r.setMaterialID(request.materialID());
         r.setType(request.type());
-        if(request.quantity() <= 0){
+        if (request.quantity() == null || request.quantity().compareTo(BigDecimal.ZERO) <= 0) {
             throw new AppException(ErrorCode.INVALID_QUANTITY, "Số lượng phải lớn hơn 0");
         }
         r.setQuantity(request.quantity());
@@ -136,21 +133,27 @@ public class RequisitionService extends BaseSpecificationService<Requisition, Re
     private RequisitionResponse mapProductMaterial(Requisition r) {
         RequisitionResponse response = requisitionMapper.toDto(r);
 
+        if (r.getType() == null) {
+            return response;
+        }
+
         String materialID = r.getMaterialID();
         switch (r.getType()) {
             case RAW_MATERIAL:
-                // set raw material
                 rawMaterialRepository.findById(materialID).ifPresent(
                         rm -> response.setRawMaterial(
                                 rawMaterialMapper.toDto(rm)
                         ));
                 break;
 
-            case SEMI_FINISH_PRODUCT:
-                semiFinishProductRepository.findById(materialID).ifPresent(
-                        sfp -> response.setSemiFinishProduct(
-                                semiFinishProductMapper.toDto(sfp)
-                        ));
+            // Hệ thống không còn dùng bán thành phẩm
+//            case SEMI_FINISH_PRODUCT:
+//                semiFinishProductRepository.findById(materialID).ifPresent(
+//                        sfp -> response.setSemiFinishProduct(
+//                                semiFinishProductMapper.toDto(sfp)
+//                        ));
+//                break;
+            default:
                 break;
         }
         return response;

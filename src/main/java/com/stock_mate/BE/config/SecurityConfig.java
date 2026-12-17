@@ -46,6 +46,7 @@ public class SecurityConfig {
 
             "/v*/auth/login", "/v*/auth/introspect",
             "/v*/auth/password-reset",
+            "/v*/users",
             "/v*/ping",
             "/index.html",
             "/ws/**",

@@ -8,6 +8,7 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.experimental.FieldDefaults;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 
 @Entity
@@ -21,7 +22,8 @@ public class Requisition {
     String requisitionID;
     @Enumerated(EnumType.STRING)
     MaterialType type;
-    int quantity;
+    @Column(precision = 15, scale = 4)
+    BigDecimal quantity;
     String unit; //ký, cái, cuộn
     LocalDate createDate;
     LocalDate updateDate;

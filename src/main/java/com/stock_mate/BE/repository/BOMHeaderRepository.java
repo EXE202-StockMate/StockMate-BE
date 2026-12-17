@@ -12,22 +12,19 @@ import java.util.Optional;
 
 @Repository
 public interface BOMHeaderRepository extends JpaRepository<BOMHeader, Integer>, JpaSpecificationExecutor<BOMHeader> {
-  // Tìm BOM theo Finish Product ID
+  // Tìm BOM theo Finish Product ID (quan hệ 1-1)
   Optional<BOMHeader> findByFinishProduct_FgID(String fgID);
 
-  // Tìm BOM theo Semi-Finish Product ID
-  Optional<BOMHeader> findBySemiFinishProduct_SfgID(String sfgID);
+  // Tìm BOM theo mã sản phẩm (code)
+  Optional<BOMHeader> findByFinishProduct_Code(String code);
 
-  // Tìm tất cả BOM của một Finish Product
-  List<BOMHeader> findAllByFinishProduct_FgID(String fgID);
-
-  // Tìm tất cả BOM của một Semi-Finish Product
-  List<BOMHeader> findAllBySemiFinishProduct_SfgID(String sfgID);
+  // Hệ thống không còn dùng bán thành phẩm
+//  Optional<BOMHeader> findBySemiFinishProduct_SfgID(String sfgID);
+//  List<BOMHeader> findAllBySemiFinishProduct_SfgID(String sfgID);
+//  boolean existsBySemiFinishProduct_SfgID(String sfgID);
 
   // Kiểm tra BOM có tồn tại cho product không
   boolean existsByFinishProduct_FgID(String fgID);
-
-  boolean existsBySemiFinishProduct_SfgID(String sfgID);
 
   // Query phức tạp - tìm BOM có chứa raw material cụ thể
   @Query("SELECT DISTINCT bh FROM BOMHeader bh " +
@@ -35,11 +32,10 @@ public interface BOMHeaderRepository extends JpaRepository<BOMHeader, Integer>, 
           "WHERE bi.rawMaterial.rmID = :rmID")
   List<BOMHeader> findBOMsContainingRawMaterial(@Param("rmID") String rmID);
 
-  // Query - tìm BOM có chứa semi-finish product cụ thể
-  @Query("SELECT DISTINCT bh FROM BOMHeader bh " +
-          "JOIN bh.items bi " +
-          "WHERE bi.semiFinishProduct.sfgID = :sfgID")
-  List<BOMHeader> findBOMsContainingSemiFinishProduct(@Param("sfgID") String sfgID);
+//  @Query("SELECT DISTINCT bh FROM BOMHeader bh " +
+//          "JOIN bh.items bi " +
+//          "WHERE bi.semiFinishProduct.sfgID = :sfgID")
+//  List<BOMHeader> findBOMsContainingSemiFinishProduct(@Param("sfgID") String sfgID);
 
   // Query - lấy BOM với items (fetch join để tránh N+1 problem)
   @Query("SELECT bh FROM BOMHeader bh " +

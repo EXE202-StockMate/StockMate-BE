@@ -1,6 +1,5 @@
 package com.stock_mate.BE.dto.response;
 
-
 import com.stock_mate.BE.enums.MaterialType;
 import lombok.Getter;
 import lombok.Setter;
@@ -16,13 +15,12 @@ public class ShortageResponse {
     MaterialType materialType;
     RawMaterialResponse rawMaterial;
     //String sfgID;
-    Integer requiredQuantity;
-    Integer availableQuantity;
-    Integer shortageQuantity;
+    BigDecimal requiredQuantity;
+    BigDecimal availableQuantity;
+    BigDecimal shortageQuantity;
     BigDecimal shortagePercentage;
     String unit;
     String note;
     LocalDate createDate;
     LocalDate updateDate;
 }
-

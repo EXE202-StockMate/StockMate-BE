@@ -6,6 +6,7 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.experimental.FieldDefaults;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 
 @Entity
@@ -30,7 +31,8 @@ public class StockItem {
     @JoinColumn(name = "fgID")
     FinishProduct finishProduct;
 
-    int quantity;
+    @Column(precision = 15, scale = 4, nullable = false)
+    BigDecimal quantity;
 
     @Column(length = 10)
     String type; //IMPORT or EXPORT

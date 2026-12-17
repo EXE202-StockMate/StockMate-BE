@@ -4,41 +4,31 @@ import com.stock_mate.BE.dto.request.FinishProductRequest;
 import com.stock_mate.BE.dto.request.FinishProductUpdateRequest;
 import com.stock_mate.BE.dto.response.FinishProductResponse;
 import com.stock_mate.BE.entity.FinishProduct;
-import com.stock_mate.BE.entity.FinishProductMedia;
-import com.stock_mate.BE.entity.RawMaterialMedia;
 import com.stock_mate.BE.entity.Stock;
-import com.stock_mate.BE.enums.FinishProductCategory;
+import com.stock_mate.BE.enums.EntityStatus;
 import com.stock_mate.BE.enums.StockStatus;
 import com.stock_mate.BE.exception.AppException;
 import com.stock_mate.BE.exception.ErrorCode;
 import com.stock_mate.BE.mapper.FinishProductMapper;
-import com.stock_mate.BE.repository.FinishProductMediaRepository;
+import com.stock_mate.BE.repository.BOMHeaderRepository;
 import com.stock_mate.BE.repository.FinishProductRepository;
 import com.stock_mate.BE.repository.StockRepository;
 import com.stock_mate.BE.service.filter.BaseSpecificationService;
-import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.persistence.criteria.CriteriaBuilder;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.nio.file.ProviderNotFoundException;
-import java.text.ParseException;
-import java.text.SimpleDateFormat;
+import java.math.BigDecimal;
 import java.util.*;
 import java.util.function.Function;
 
@@ -51,13 +41,11 @@ public class FinishProductService extends BaseSpecificationService<FinishProduct
     @Autowired
     FinishProductMapper finishProductMapper;
     @Autowired
-    FinishProductMediaRepository mediaRepository;
-    @Autowired
     CloudinaryService cloudinaryService;
     @Autowired
-    FinishProductMediaService mediaService;
-    @Autowired
     private StockRepository stockRepository;
+    @Autowired
+    private BOMHeaderRepository bomHeaderRepository;
 
     @Override
     protected JpaSpecificationExecutor<FinishProduct> getRepository() {
@@ -73,30 +61,33 @@ public class FinishProductService extends BaseSpecificationService<FinishProduct
     protected Specification<FinishProduct> buildSpecification(String searchTerm) {
         return (root, query, cb) -> {
             String keyword = "";
-            Integer statusValue = 1; // default = 1
+            EntityStatus statusValue = EntityStatus.ACTIVE;
 
             if (searchTerm != null && !searchTerm.trim().isEmpty()) {
                 log.info("search:{}", searchTerm);
-                String[] parts = searchTerm.split(",", 2); // split 2 phần
+                String[] parts = searchTerm.split(",", 2);
                 if (parts.length == 2) {
-                    try {
-                        statusValue = Integer.parseInt(parts[0].trim());
-                    } catch (NumberFormatException e) {
-                        statusValue = 1; // fallback
+                    EntityStatus parsed = parseEntityStatus(parts[0].trim());
+                    if (parsed != null) {
+                        statusValue = parsed;
+                        keyword = parts[1].trim();
+                    } else {
+                        keyword = searchTerm.trim();
                     }
-                    keyword = parts[1].trim();
                 } else {
-                    // chỉ có keyword, status giữ default
-                    statusValue = Integer.valueOf(parts[0].trim());
+                    EntityStatus parsed = parseEntityStatus(parts[0].trim());
+                    if (parsed != null) {
+                        statusValue = parsed;
+                    } else {
+                        keyword = parts[0].trim();
+                    }
                 }
             }
 
-            // --- Predicate tìm kiếm từ keyword ---
             Predicate keywordPredicate = keyword.isEmpty()
                     ? cb.conjunction()
                     : getPredicate(keyword, root, cb);
 
-            // --- Predicate status ---
             log.info("status after:{}", statusValue);
             Predicate statusPredicate = cb.equal(root.get("status"), statusValue);
 
@@ -104,49 +95,73 @@ public class FinishProductService extends BaseSpecificationService<FinishProduct
         };
     }
 
+    private EntityStatus parseEntityStatus(String value) {
+        if ("1".equals(value) || "ACTIVE".equalsIgnoreCase(value)) {
+            return EntityStatus.ACTIVE;
+        }
+        if ("0".equals(value) || "INACTIVE".equalsIgnoreCase(value)) {
+            return EntityStatus.INACTIVE;
+        }
+        return null;
+    }
 
     private Predicate getPredicate(String searchTerm, Root<FinishProduct> root, CriteriaBuilder cb) {
         String searchPattern = "%" + searchTerm.toLowerCase() + "%";
         return cb.or(
-                cb.like(cb.lower(root.get("name")), searchPattern),
-                cb.like(cb.lower(root.get("description")), searchPattern),
-                cb.like(cb.lower(root.get("category")), searchPattern),
-                cb.like(cb.lower(root.get("fgID")), searchPattern),
-                // Handle integer status field differently - convert to string or compare directly
-                cb.equal(root.get("status"),
-                        searchTerm.matches("\\d+") ? Integer.parseInt(searchTerm) : -1)
+                cb.like(cb.lower(cb.coalesce(root.get("code"), "")), searchPattern),
+                cb.like(cb.lower(cb.coalesce(root.get("name"), "")), searchPattern),
+                cb.like(cb.lower(cb.coalesce(root.get("description"), "")), searchPattern),
+                cb.like(cb.lower(cb.coalesce(root.get("variant"), "")), searchPattern),
+                cb.like(cb.lower(cb.coalesce(root.get("color"), "")), searchPattern),
+                cb.like(cb.lower(cb.coalesce(root.get("varnishType"), "")), searchPattern),
+                cb.like(cb.lower(root.get("fgID")), searchPattern)
         );
     }
 
     @Transactional
     public FinishProductResponse createFinishProduct(FinishProductRequest request) {
-        if (request.name() == null || request.name().isEmpty()) {
+        if (!StringUtils.hasText(request.code())) {
+            throw new AppException(ErrorCode.PRODUCT_CODE_REQUIRED, "Mã thành phẩm không được để trống");
+        }
+        if (finishProductRepository.existsByCode(request.code().trim())) {
+            throw new AppException(ErrorCode.PRODUCT_CODE_EXISTS, "Mã thành phẩm đã tồn tại: " + request.code());
+        }
+        if (!StringUtils.hasText(request.name())) {
             throw new AppException(ErrorCode.PRODUCT_NAME_REQUIRED, "Tên thành phẩm không được để trống");
         }
-        if (request.category() == null) {
-            throw new AppException(ErrorCode.PRODUCT_CATEGORY_REQUIRED, "Danh mục thành phẩm không được để trống");
-        }
+
         FinishProduct fp = finishProductMapper.toEntity(request);
-        fp.setStatus(1);
+        fp.setCode(request.code().trim());
+        fp.setStatus(EntityStatus.ACTIVE);
+        if (!StringUtils.hasText(fp.getUnit())) {
+            fp.setUnit("Cái");
+        }
 
         FinishProduct savedFinish = finishProductRepository.save(fp);
 
-        //Tạo mới stock sau khi tạo finish product
+        // Tạo mới stock sau khi tạo finish product
         Stock stock = new Stock();
-        stock.setQuantity(0);
+        stock.setQuantity(BigDecimal.ZERO);
         stock.setFinishProduct(savedFinish);
-        //Để mặc định là Cái, sau này có thể cập nhật lại
-        stock.setUnit("Cái");
+        stock.setUnit(savedFinish.getUnit());
         stock.setStatus(StockStatus.ACTIVE);
         stockRepository.save(stock);
+
         return finishProductMapper.toDto(savedFinish);
     }
 
+    @Transactional
     public FinishProductResponse updateFinishProduct(FinishProductUpdateRequest ureq) {
         FinishProduct fp = finishProductRepository.findById(ureq.fgID())
                 .orElseThrow(() -> new AppException(ErrorCode.FINISH_PRODUCT_NOT_FOUND));
-        if (0 == fp.getStatus()) {
+        if (EntityStatus.INACTIVE == fp.getStatus()) {
             throw new AppException(ErrorCode.FINISH_PRODUCT_ARCHIVED, "Thành phẩm với id: " + ureq.fgID() + " đã bị vô hiệu hóa. Không thể thao tác.");
+        }
+        if (StringUtils.hasText(ureq.code()) && !Objects.equals(fp.getCode(), ureq.code().trim())) {
+            if (finishProductRepository.existsByCode(ureq.code().trim())) {
+                throw new AppException(ErrorCode.PRODUCT_CODE_EXISTS, "Mã thành phẩm đã tồn tại: " + ureq.code());
+            }
+            fp.setCode(ureq.code().trim());
         }
         if (StringUtils.hasText(ureq.name()) && !Objects.equals(fp.getName(), ureq.name())) {
             fp.setName(ureq.name());
@@ -154,42 +169,67 @@ public class FinishProductService extends BaseSpecificationService<FinishProduct
         if (StringUtils.hasText(ureq.description()) && !Objects.equals(fp.getDescription(), ureq.description())) {
             fp.setDescription(ureq.description());
         }
-        if (StringUtils.hasText(ureq.dimension()) && !Objects.equals(fp.getDimension(), ureq.dimension())) {
-            fp.setDimension(ureq.dimension());
+        if (StringUtils.hasText(ureq.image()) && !Objects.equals(fp.getImage(), ureq.image())) {
+            fp.setImage(ureq.image());
         }
-        if (ureq.category() != null && !Objects.equals(fp.getCategory(), ureq.category())) {
-            fp.setCategory(ureq.category());
+        if (ureq.variant() != null && !Objects.equals(fp.getVariant(), ureq.variant())) {
+            fp.setVariant(ureq.variant());
+        }
+        if (ureq.color() != null && !Objects.equals(fp.getColor(), ureq.color())) {
+            fp.setColor(ureq.color());
+        }
+        if (ureq.varnishType() != null && !Objects.equals(fp.getVarnishType(), ureq.varnishType())) {
+            fp.setVarnishType(ureq.varnishType());
+        }
+        if (ureq.length() != null && !Objects.equals(fp.getLength(), ureq.length())) {
+            fp.setLength(ureq.length());
+        }
+        if (ureq.width() != null && !Objects.equals(fp.getWidth(), ureq.width())) {
+            fp.setWidth(ureq.width());
+        }
+        if (ureq.height() != null && !Objects.equals(fp.getHeight(), ureq.height())) {
+            fp.setHeight(ureq.height());
+        }
+        if (ureq.packagingQuantity() != null && !Objects.equals(fp.getPackagingQuantity(), ureq.packagingQuantity())) {
+            fp.setPackagingQuantity(ureq.packagingQuantity());
+        }
+        if (ureq.packagingNote() != null && !Objects.equals(fp.getPackagingNote(), ureq.packagingNote())) {
+            fp.setPackagingNote(ureq.packagingNote());
+        }
+        if (StringUtils.hasText(ureq.unit()) && !Objects.equals(fp.getUnit(), ureq.unit())) {
+            fp.setUnit(ureq.unit());
         }
         return finishProductMapper.toDto(finishProductRepository.save(fp));
     }
 
-    public FinishProductResponse updateStatus(String id, Integer status) {
-        //check req status
-        if (0 != status && 1 != status) {
+    @Transactional
+    public FinishProductResponse updateStatus(String id, EntityStatus status) {
+        if (status == null) {
             throw new AppException(ErrorCode.FINISH_PRODUCT_INVALID_STATUS,
-                    "Trạng thái: " + convertFGStatus(status) + ". Kiểm tra lại trạng thái");
+                    "Trạng thái không hợp lệ. Chỉ chấp nhận ACTIVE hoặc INACTIVE");
         }
         FinishProduct fp = finishProductRepository.findById(id)
                 .orElseThrow(() -> new AppException(ErrorCode.FINISH_PRODUCT_NOT_FOUND, "Không tìm thấy thành phẩm với id: " + id));
-        //Nếu fg có order => không thể disable
-        if (0 == status && !fp.getOrderItems().isEmpty()) {
+        // Nếu fg có order => không thể disable
+        if (EntityStatus.INACTIVE == status && fp.getOrderItems() != null && !fp.getOrderItems().isEmpty()) {
             throw new AppException(ErrorCode.FINISH_PRODUCT_IN_USE, "Thành phẩm với id: " + id + " đang được sử dụng trong Đơn hàng. Không thể vô hiệu hóa");
         }
-        //trùng status
+        // Trùng status
         if (status == fp.getStatus()) {
             throw new AppException(ErrorCode.FINISH_PRODUCT_STATUS_NON_CHANGE,
-                    "Thành phầm với id: " + id + " đã có sẵn trạng thái: " + convertFGStatus(fp.getStatus()) + ". Kiểm tra lại.");
+                    "Thành phẩm với id: " + id + " đã có sẵn trạng thái: " + fp.getStatus().name() + ". Kiểm tra lại.");
         }
         fp.setStatus(status);
-        //tìm stock của fg
+        // Tìm stock của fg
         List<Stock> stocks = stockRepository.findByFinishProduct_FgID(id);
         if (stocks == null || stocks.isEmpty()) {
             throw new AppException(ErrorCode.STOCK_NOT_FOUND, "Không tìm thấy stock cho thành phẩm " + id);
         }
         for (Stock stock : stocks) {
-            //if req status = 0 then inactive else active
-            if (status == 0) stock.setQuantity(0);
-            stock.setStatus(status == 0 ? StockStatus.INACTIVE : StockStatus.ACTIVE);
+            if (status == EntityStatus.INACTIVE) {
+                stock.setQuantity(BigDecimal.ZERO);
+            }
+            stock.setStatus(status == EntityStatus.INACTIVE ? StockStatus.INACTIVE : StockStatus.ACTIVE);
             stockRepository.save(stock);
         }
         return finishProductMapper.toDto(finishProductRepository.save(fp));
@@ -202,9 +242,13 @@ public class FinishProductService extends BaseSpecificationService<FinishProduct
         if (fp.getOrderItems() != null && !fp.getOrderItems().isEmpty()) {
             throw new AppException(ErrorCode.FINISH_PRODUCT_IN_USE, "Thành phẩm với id: " + fgID + " đang được sử dụng trong Đơn hàng. Không thể xóa");
         }
-        //delete fg image
+        // Xóa BOM 1-1 nếu có
+        bomHeaderRepository.findByFinishProduct_FgID(fgID).ifPresent(bomHeaderRepository::delete);
+
+        // Xóa ảnh nếu cần
         deleteFPImages(fgID);
-        //tìm stock cho fg => delete
+
+        // Tìm stock cho fg => delete
         List<Stock> stocks = stockRepository.findByFinishProduct_FgID(fgID);
         if (stocks == null || stocks.isEmpty()) {
             throw new AppException(ErrorCode.STOCK_NOT_FOUND, "Không tìm thấy stock cho thành phẩm " + fgID);
@@ -219,65 +263,29 @@ public class FinishProductService extends BaseSpecificationService<FinishProduct
     public FinishProductResponse getFinishProductById(String finishProductId) {
         FinishProduct finishProduct = finishProductRepository.findById(finishProductId)
                 .orElseThrow(() -> new AppException(ErrorCode.FINISH_PRODUCT_NOT_FOUND, "Không tìm thấy thành phẩm với id: " + finishProductId));
-        List<FinishProductMedia> mediaList = mediaRepository.findByFinishProduct_FgID(finishProductId);
-        finishProduct.setMediaList(mediaList);
         return finishProductMapper.toDto(finishProduct);
     }
 
-    //Cập nhật nhều hình ảnh cho vật tư
-    public List<FinishProductMedia> updateFPImages(String finishProductId, List<MultipartFile> files) throws Exception {
-        FinishProduct finishProduct = finishProductRepository.findById(finishProductId)
-                .orElseThrow(() -> new AppException(ErrorCode.FINISH_PRODUCT_NOT_FOUND, "Không tìm thấy thành phẩm với id: " + finishProductId));
-
-        List<FinishProductMedia> savedMedia = new ArrayList<>();
-
-        for (MultipartFile file : files) {
-            if (!file.isEmpty()) {
-                // Upload vào Cloudinary  với folder
-                String folder = "finish_products/" + finishProductId;
-                String imageUrl = cloudinaryService.uploadImageWithFolder(file, folder);
-                String publicId = cloudinaryService.extractPublicIdFromUrl(imageUrl);
-
-                // Tạo rmedia entity
-                FinishProductMedia media = new FinishProductMedia();
-                media.setFinishProduct(finishProduct);
-                media.setMediaUrl(imageUrl);
-                media.setPublicId(publicId);
-                media.setMediaType("IMAGE");
-
-                // Lưu vào media repository
-                savedMedia.add(mediaRepository.save(media));
-            }
-        }
-        return savedMedia;
-    }
-
-    //Xóa hết hình ảnh của vật tư theo id
+    // Xóa hình ảnh của sản phẩm theo id
     @Transactional
     public void deleteFPImages(String finishProductId) throws IOException {
-        // Lấy thông tin finish product
-        FinishProduct finishProduct = finishProductRepository.findById(finishProductId)
+        FinishProduct fp = finishProductRepository.findById(finishProductId)
                 .orElseThrow(() -> new AppException(ErrorCode.FINISH_PRODUCT_NOT_FOUND, "Không tìm thấy thành phẩm với id: " + finishProductId));
-
-        // Xóa hình ảnh từ Cloudinary
-        List<FinishProductMedia> mediaList = new ArrayList<>(finishProduct.getMediaList());
-        for (FinishProductMedia media : mediaList) {
-            if (media.getPublicId() != null) {
+        if (StringUtils.hasText(fp.getImage())) {
+            String publicId = cloudinaryService.extractPublicIdFromUrl(fp.getImage());
+            if (publicId != null) {
                 try {
-                    cloudinaryService.deleteImage(media.getPublicId());
+                    cloudinaryService.deleteImage(publicId);
                 } catch (Exception e) {
-                    System.err.println("Error deleting image: " + e.getMessage());
+                    log.warn("Error deleting finish product image: {}", e.getMessage());
                 }
             }
+            fp.setImage(null);
+            finishProductRepository.save(fp);
         }
-
-        // Xóa media bằng cách xóa khỏi collection
-        finishProduct.getMediaList().clear();
-        finishProductRepository.save(finishProduct);
     }
 
-
-    // Ham sap xep
+    // Hàm sắp xếp
     private Sort createSort(String[] sort) {
         if (sort.length > 1) {
             String sortField = sort[0];
@@ -287,13 +295,6 @@ public class FinishProductService extends BaseSpecificationService<FinishProduct
         }
         return Sort.by(Sort.Direction.ASC, "name");
     }
-
-    //hàm convert int status thành string
-    private String convertFGStatus(int status) {
-        if (0 == status || 1 == status) return status == 1 ? "ACTIVE" : "INACTIVE";
-        else return "UNKNOWN";
-    }
-
 
     public FinishProduct findById(String finishProductId) {
         return finishProductRepository.findById(finishProductId)

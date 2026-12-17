@@ -25,6 +25,6 @@ public interface ShortageRepository extends JpaRepository<Shortage, Integer> {
     // Tìm shortage theo raw material
     List<Shortage> findByRawMaterial_RmID(String rmID);
 
-    // Tìm shortage theo semi-finish product
-    List<Shortage> findBySemiFinishProduct_SfgID(String sfgID);
+    // Hệ thống không còn dùng bán thành phẩm
+//    List<Shortage> findBySemiFinishProduct_SfgID(String sfgID);
 }

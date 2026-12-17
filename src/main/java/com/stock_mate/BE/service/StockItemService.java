@@ -1,8 +1,6 @@
 package com.stock_mate.BE.service;
 
 import com.stock_mate.BE.dto.response.StockItemResponse;
-import com.stock_mate.BE.dto.response.StockResponse;
-import com.stock_mate.BE.entity.Stock;
 import com.stock_mate.BE.entity.StockItem;
 import com.stock_mate.BE.exception.AppException;
 import com.stock_mate.BE.exception.ErrorCode;
@@ -14,7 +12,6 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.stereotype.Service;
 
-import java.util.List;
 import java.util.function.Function;
 
 @Service
@@ -45,16 +42,11 @@ public class StockItemService extends BaseSpecificationService<StockItem, StockI
 
             return cb.or(
                     cb.like(cb.lower(root.get("stockItemID").as(String.class)), searchPattern),
-                    cb.like(cb.lower(root.get("type")), searchPattern),
+                    cb.like(cb.lower(cb.coalesce(root.get("type"), "")), searchPattern),
                     cb.like(cb.lower(root.get("quantity").as(String.class)), searchPattern),
                     cb.like(cb.lower(root.get("createDate").as(String.class)), searchPattern),
                     cb.like(cb.lower(root.get("updateDate").as(String.class)), searchPattern),
-                    cb.like(cb.lower(root.get("note")), searchPattern),
-
-                    // keep numeric equality for status when search is numeric
-                    search.matches("\\d+") ?
-                            cb.equal(root.get("status"), Integer.parseInt(search)) :
-                            cb.disjunction()
+                    cb.like(cb.lower(cb.coalesce(root.get("note"), "")), searchPattern)
             );
         };
     }

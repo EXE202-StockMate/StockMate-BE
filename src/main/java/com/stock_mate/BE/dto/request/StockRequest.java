@@ -1,13 +1,13 @@
 package com.stock_mate.BE.dto.request;
 
-import jakarta.validation.constraints.AssertTrue;
+import java.math.BigDecimal;
 
 public record StockRequest(
     String rmID,
     String fgID,
-    String sfgID,
+//    String sfgID,
     String stockName,
-    int quantity,
+    BigDecimal quantity,
     String unit,
     String image,
     String note

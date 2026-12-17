@@ -1,5 +1,7 @@
 package com.stock_mate.BE.dto.response;
 
+import java.math.BigDecimal;
+
 public record StockResponse(
         int stockID,
         String stockName,
@@ -9,8 +11,8 @@ public record StockResponse(
 //        String sfgID,
         RawMaterialResponse rawMaterial,
         FinishProductResponse finishProduct,
-        SemiFinishProductResponse semiFinishProduct,
-        int quantity,
+//        SemiFinishProductResponse semiFinishProduct,
+        BigDecimal quantity,
         String unit,
         String status
 ) {}

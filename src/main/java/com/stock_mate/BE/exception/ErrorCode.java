@@ -27,7 +27,7 @@ public enum ErrorCode {
     ROLE_EXISTS(1009, "Role already exists", HttpStatus.BAD_REQUEST),
     REQUISITION_NOT_FOUND(1010, "Requisition with ID {requisitionID} not found", HttpStatus.NOT_FOUND),
     BOM_ALREADY_EXISTS(1011, "BOM has already existed", HttpStatus.BAD_REQUEST),
-    SEMI_FINISH_PRODUCT_NOT_FOUND(1012, "Semi finish product with ID {sfgID} not found", HttpStatus.NOT_FOUND),
+    // SEMI_FINISH_PRODUCT_NOT_FOUND(1012, "Semi finish product with ID {sfgID} not found", HttpStatus.NOT_FOUND),
     UNAUTHENTICATED(1013, "Unauthenticated", HttpStatus.UNAUTHORIZED),
     UNAUTHORIZED(1014, "You do not have permission", HttpStatus.FORBIDDEN),
     PRODUCT_NAME_REQUIRED(1015, "Product name not null", HttpStatus.BAD_REQUEST),
@@ -47,7 +47,10 @@ public enum ErrorCode {
     PERMISSION_EXISTS(1029, "Permission already exists", HttpStatus.BAD_REQUEST),
 
     INVALID_TOKEN(1030, "Invalid token", HttpStatus.UNAUTHORIZED),
-    INVALID_STOCK_REQUEST(1031, "At least one of rmID, fgID, or sfgID must be provided", HttpStatus.BAD_REQUEST);
+    INVALID_STOCK_REQUEST(1031, "At least one of rmID or fgID must be provided", HttpStatus.BAD_REQUEST),
+    PRODUCT_CODE_REQUIRED(1032, "Code must not be blank", HttpStatus.BAD_REQUEST),
+    PRODUCT_CODE_EXISTS(1033, "Code already exists", HttpStatus.BAD_REQUEST),
+    RAW_MATERIAL_TYPE_REQUIRED(1034, "Raw material type must not be null", HttpStatus.BAD_REQUEST);
 
 
 

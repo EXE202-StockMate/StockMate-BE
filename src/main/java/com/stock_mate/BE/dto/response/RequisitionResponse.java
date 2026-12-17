@@ -4,6 +4,7 @@ import com.stock_mate.BE.enums.MaterialType;
 import lombok.Getter;
 import lombok.Setter;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 
 @Getter
@@ -11,14 +12,14 @@ import java.time.LocalDate;
 public class RequisitionResponse {
     String requisitionID;
     MaterialType type;
-    int quantity;
+    BigDecimal quantity;
     String unit; //ký, cái, cuộn
     LocalDate createDate;
     LocalDate updateDate;
     String note;
     String userID;
     RawMaterialResponse rawMaterial;
-    SemiFinishProductResponse semiFinishProduct;
+//    SemiFinishProductResponse semiFinishProduct;
     OrderResponse order;
     ShortageResponse shortage;
 

@@ -104,7 +104,7 @@ public class GlobalHandlingException {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ResponseObject> handleInvalidEnum(HttpMessageNotReadableException ex) {
 
-        String message = ex.getMessage();
+        String message = ex.getMessage() != null ? ex.getMessage() : "";
 
         // Kiểm tra nếu là lỗi enum
         if (message.contains("MaterialType")) {
@@ -112,7 +112,34 @@ public class GlobalHandlingException {
                     .badRequest()
                     .body(ResponseObject.builder()
                             .status(ErrorCode.INVALID_MATERIAL_TYPE.getCode())
-                            .message("Loại vật tư không hợp lệ. Chỉ chấp nhận: vật tư (RAW_MATERIAL), bán thành phẩm (SEMI_FINISH_PRODUCT), sản phẩm (FINISH_PRODUCT)")
+                            .message("Loại đối tượng không hợp lệ. Chỉ chấp nhận: vật tư (RAW_MATERIAL), sản phẩm (FINISH_PRODUCT)")
+                            .build());
+        }
+
+        if (message.contains("RawMaterialType")) {
+            return ResponseEntity
+                    .badRequest()
+                    .body(ResponseObject.builder()
+                            .status(ErrorCode.INVALID_MATERIAL_TYPE.getCode())
+                            .message("Loại vật tư không hợp lệ. Chỉ chấp nhận: COMPONENT, PACKAGING")
+                            .build());
+        }
+
+        if (message.contains("DimensionType")) {
+            return ResponseEntity
+                    .badRequest()
+                    .body(ResponseObject.builder()
+                            .status(ErrorCode.INVALID_MATERIAL_TYPE.getCode())
+                            .message("Kiểu kích thước không hợp lệ. Chỉ chấp nhận: NONE, TWO_D, THREE_D")
+                            .build());
+        }
+
+        if (message.contains("EntityStatus")) {
+            return ResponseEntity
+                    .badRequest()
+                    .body(ResponseObject.builder()
+                            .status(ErrorCode.FINISH_PRODUCT_INVALID_STATUS.getCode())
+                            .message("Trạng thái không hợp lệ. Chỉ chấp nhận: ACTIVE, INACTIVE")
                             .build());
         }
 

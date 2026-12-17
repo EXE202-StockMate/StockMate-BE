@@ -8,7 +8,7 @@ import com.stock_mate.BE.entity.Stock;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
-@Mapper(componentModel = "spring", uses = {})
+@Mapper(componentModel = "spring", uses = {RawMaterialMapper.class, FinishProductMapper.class})
 public interface StockMapper {
 
     @Mapping(target = "rawMaterial", expression = "java(mapRawMaterial(stock.rmID()))")

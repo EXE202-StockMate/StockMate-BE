@@ -10,8 +10,11 @@ public enum RawMaterialCategory {
     // MDF board - main category
     VAN_MDF_E2("Ván MDF E2"),
     VAN_MDF_CAP("Ván MDF cạp"),
+    MICA("Mica"),
     PHU_KIEN("Phụ kiện"),
     SON_PU("Sơn PU"),
+
+    VAT_TU_DONG_GOI("Vật tư đóng gói")
     ;
     private final String displayName;
 

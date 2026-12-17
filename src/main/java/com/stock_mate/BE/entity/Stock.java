@@ -7,6 +7,8 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.experimental.FieldDefaults;
 
+import java.math.BigDecimal;
+
 @Entity
 @FieldDefaults(level = AccessLevel.PRIVATE)
 @Getter
@@ -28,7 +30,8 @@ public class Stock {
     @JoinColumn(name = "fgID")
     FinishProduct finishProduct;
 
-    int quantity;
+    @Column(precision = 15, scale = 4, nullable = false)
+    BigDecimal quantity = BigDecimal.ZERO;
 
     String unit;
 

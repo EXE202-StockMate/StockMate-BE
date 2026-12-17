@@ -1,18 +1,16 @@
 package com.stock_mate.BE.service;
 
-import com.stock_mate.BE.dto.request.RawMaterialUpdateRequest;
-import com.stock_mate.BE.dto.response.RawMaterialMediaResponse;
-import com.stock_mate.BE.dto.response.RawMaterialResponse;
-
 import com.stock_mate.BE.dto.request.RawMaterialRequest;
+import com.stock_mate.BE.dto.request.RawMaterialUpdateRequest;
+import com.stock_mate.BE.dto.response.RawMaterialResponse;
 import com.stock_mate.BE.entity.RawMaterial;
-import com.stock_mate.BE.entity.RawMaterialMedia;
 import com.stock_mate.BE.entity.Stock;
+import com.stock_mate.BE.enums.DimensionType;
+import com.stock_mate.BE.enums.EntityStatus;
 import com.stock_mate.BE.enums.StockStatus;
 import com.stock_mate.BE.exception.AppException;
 import com.stock_mate.BE.exception.ErrorCode;
 import com.stock_mate.BE.mapper.RawMaterialMapper;
-import com.stock_mate.BE.repository.RawMaterialMediaRepository;
 import com.stock_mate.BE.repository.RawMaterialRepository;
 import com.stock_mate.BE.repository.StockRepository;
 import com.stock_mate.BE.service.filter.BaseSpecificationService;
@@ -23,11 +21,9 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.multipart.MultipartFile;
 import org.springframework.util.StringUtils;
 
-
-import java.io.IOException;
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.function.Function;
@@ -41,8 +37,6 @@ public class RawMaterialService extends BaseSpecificationService<RawMaterial, Ra
     @Autowired
     RawMaterialMapper rawMaterialMapper;
     @Autowired
-    RawMaterialMediaRepository mediaRepository;
-    @Autowired
     StockRepository stockRepository;
     @Autowired
     CloudinaryService cloudinaryService;
@@ -54,165 +48,158 @@ public class RawMaterialService extends BaseSpecificationService<RawMaterial, Ra
 
     @Override
     protected Function<RawMaterial, RawMaterialResponse> getMapper() {
-        return  rawMaterialMapper::toDto;
+        return rawMaterialMapper::toDto;
     }
 
     @Override
     protected Specification<RawMaterial> buildSpecification(String searchTerm) {
         return (root, query, cb) -> {
-            //if searchTerm is null => no condition
             if (searchTerm == null || searchTerm.trim().isEmpty()) {
                 return cb.conjunction();
             }
-            String search = searchTerm.trim();
-
-            String searchPattern = "%" + searchTerm.toLowerCase() + "%";
+            String searchPattern = "%" + searchTerm.trim().toLowerCase() + "%";
             return cb.or(
-                    cb.like(cb.lower(root.get("name")), searchPattern),
-                    cb.like(cb.lower(root.get("description")), searchPattern),
-                    cb.like(cb.lower(root.get("category")), searchPattern),
-                    cb.like(cb.lower(root.get("rmID")), searchPattern),
-                    cb.like(cb.lower(root.get("code")), searchPattern),
-                    cb.like(cb.lower(root.get("dimension")), searchPattern),
-                    // Handle integer status field correctly
-                    searchTerm.matches("\\d+") ?
-                            cb.equal(root.get("status"), Integer.parseInt(searchTerm)) :
-                            cb.or() // Empty predicate that will be ignored if not a number
+                    cb.like(cb.lower(cb.coalesce(root.get("code"), "")), searchPattern),
+                    cb.like(cb.lower(cb.coalesce(root.get("name"), "")), searchPattern),
+                    cb.like(cb.lower(cb.coalesce(root.get("description"), "")), searchPattern),
+                    cb.like(cb.lower(cb.coalesce(root.get("mdfResource"), "")), searchPattern),
+                    cb.like(cb.lower(cb.coalesce(root.get("mica"), "")), searchPattern),
+                    cb.like(cb.lower(cb.coalesce(root.get("unit"), "")), searchPattern),
+                    cb.like(cb.lower(root.get("category").as(String.class)), searchPattern),
+                    cb.like(cb.lower(root.get("type").as(String.class)), searchPattern),
+                    cb.like(cb.lower(root.get("status").as(String.class)), searchPattern),
+                    cb.like(cb.lower(root.get("rmID")), searchPattern)
             );
         };
     }
 
     @Transactional
-    public boolean deleteRawMaterial(String rmID){
+    public boolean deleteRawMaterial(String rmID) {
         RawMaterial rm = rawMaterialRepository.findById(rmID)
                 .orElseThrow(() -> new AppException(ErrorCode.RAW_MATERIAL_NOT_FOUND, "Không tìm thấy vật tư với ID: " + rmID));
-        rm.setStatus(0); // xóa thì set status = 0
+        rm.setStatus(EntityStatus.INACTIVE);
         rawMaterialRepository.save(rm);
-        Stock stock = (Stock) stockRepository.findByRawMaterial_RmID(rmID);
-        //set quantity = 0 và status = INACTIVE
-        stock.setQuantity(0);
-        stock.setStatus(StockStatus.INACTIVE);
-        stockRepository.save(stock);
+
+        List<Stock> stocks = stockRepository.findByRawMaterial_RmID(rmID);
+        for (Stock stock : stocks) {
+            stock.setQuantity(BigDecimal.ZERO);
+            stock.setStatus(StockStatus.INACTIVE);
+            stockRepository.save(stock);
+        }
         return true;
     }
 
     @Transactional
     public RawMaterialResponse createRawMaterial(RawMaterialRequest request) {
-        if(request.name() == null || request.name().isEmpty()) {
-            throw new AppException(ErrorCode.PRODUCT_NAME_REQUIRED, "Tên vật tư không được để trống");
-        }if(request.category() == null){
-            throw new AppException(ErrorCode.PRODUCT_CATEGORY_REQUIRED, "Danh mục vật tư không được để trống");
+        if (!StringUtils.hasText(request.code())) {
+            throw new AppException(ErrorCode.PRODUCT_CODE_REQUIRED, "Mã vật tư không được để trống");
         }
+        if (rawMaterialRepository.existsByCode(request.code().trim())) {
+            throw new AppException(ErrorCode.PRODUCT_CODE_EXISTS, "Mã vật tư đã tồn tại: " + request.code());
+        }
+        if (!StringUtils.hasText(request.name())) {
+            throw new AppException(ErrorCode.PRODUCT_NAME_REQUIRED, "Tên vật tư không được để trống");
+        }
+        if (request.type() == null) {
+            throw new AppException(ErrorCode.RAW_MATERIAL_TYPE_REQUIRED, "Loại vật tư (COMPONENT / PACKAGING) không được để trống");
+        }
+
         RawMaterial raw = rawMaterialMapper.toEntity(request);
-        raw.setStatus(1);
-        //luu raw material trc rồi mới tao stock
+        raw.setCode(request.code().trim());
+        raw.setStatus(EntityStatus.ACTIVE);
+        if (!StringUtils.hasText(raw.getUnit())) {
+            raw.setUnit("Cái");
+        }
+        normalizeDimensions(raw);
+
+        // Lưu raw material trước rồi mới tạo stock
         RawMaterial savedRaw = rawMaterialRepository.save(raw);
 
-        //Tạo mới stock sau khi tạo raw material
+        // Tạo mới stock sau khi tạo raw material
         Stock stock = new Stock();
-        stock.setQuantity(0);
+        stock.setQuantity(BigDecimal.ZERO);
         stock.setRawMaterial(savedRaw);
-        //Để mặc định là Cái, sau này có thể cập nhật lại
-        stock.setUnit("Cái");
+        stock.setUnit(savedRaw.getUnit());
         stock.setStatus(StockStatus.ACTIVE);
         stockRepository.save(stock);
 
         return rawMaterialMapper.toDto(savedRaw);
-
     }
 
     @Transactional
     public RawMaterialResponse updateRawMaterial(RawMaterialUpdateRequest request) {
         RawMaterial raw = rawMaterialRepository.findById(request.rmID())
-                        .orElseThrow(() -> new AppException(ErrorCode.RAW_MATERIAL_NOT_FOUND, "Không tìm thấy vật tư với ID: " + request.rmID()));
-        
+                .orElseThrow(() -> new AppException(ErrorCode.RAW_MATERIAL_NOT_FOUND, "Không tìm thấy vật tư với ID: " + request.rmID()));
+
+        if (StringUtils.hasText(request.code()) && !Objects.equals(raw.getCode(), request.code().trim())) {
+            if (rawMaterialRepository.existsByCode(request.code().trim())) {
+                throw new AppException(ErrorCode.PRODUCT_CODE_EXISTS, "Mã vật tư đã tồn tại: " + request.code());
+            }
+            raw.setCode(request.code().trim());
+        }
         if (StringUtils.hasText(request.name()) && !Objects.equals(raw.getName(), request.name())) {
             raw.setName(request.name());
         }
-
-        if (StringUtils.hasText(request.code()) && !Objects.equals(raw.getCode(), request.code())) {
-            raw.setCode(request.code());
-        }
-
         if (StringUtils.hasText(request.description()) && !Objects.equals(raw.getDescription(), request.description())) {
             raw.setDescription(request.description());
         }
-
+        if (StringUtils.hasText(request.image()) && !Objects.equals(raw.getImage(), request.image())) {
+            raw.setImage(request.image());
+        }
+        if (request.type() != null && !Objects.equals(raw.getType(), request.type())) {
+            raw.setType(request.type());
+        }
         if (request.category() != null && !Objects.equals(raw.getCategory(), request.category())) {
             raw.setCategory(request.category());
         }
-
-        if (StringUtils.hasText(request.dimension()) && !Objects.equals(raw.getDimension(), request.dimension())) {
-            raw.setDimension(request.dimension());
+        if (request.mdfResource() != null && !Objects.equals(raw.getMdfResource(), request.mdfResource())) {
+            raw.setMdfResource(request.mdfResource());
         }
-
+        if (request.mica() != null && !Objects.equals(raw.getMica(), request.mica())) {
+            raw.setMica(request.mica());
+        }
+        if (request.dimensionType() != null && !Objects.equals(raw.getDimensionType(), request.dimensionType())) {
+            raw.setDimensionType(request.dimensionType());
+        }
+        if (request.length() != null && !Objects.equals(raw.getLength(), request.length())) {
+            raw.setLength(request.length());
+        }
+        if (request.width() != null && !Objects.equals(raw.getWidth(), request.width())) {
+            raw.setWidth(request.width());
+        }
+        if (request.height() != null && !Objects.equals(raw.getHeight(), request.height())) {
+            raw.setHeight(request.height());
+        }
         if (request.thickness() != null && !Objects.equals(raw.getThickness(), request.thickness())) {
             raw.setThickness(request.thickness());
         }
-
-        if (request.status() != null && raw.getStatus() != request.status()) {
+        if (StringUtils.hasText(request.unit()) && !Objects.equals(raw.getUnit(), request.unit())) {
+            raw.setUnit(request.unit());
+        }
+        if (request.status() != null && !Objects.equals(raw.getStatus(), request.status())) {
             raw.setStatus(request.status());
         }
 
+        normalizeDimensions(raw);
         raw.setUpdateDate(LocalDate.now());
 
         return rawMaterialMapper.toDto(rawMaterialRepository.save(raw));
     }
 
-    //Cập nhật nhều hình ảnh cho vật tư
-    public List<RawMaterialMediaResponse> updateRMImages(String materialId, List<MultipartFile> files) throws Exception {
-        RawMaterial rawMaterial = rawMaterialRepository.findById(materialId)
-                .orElseThrow(() -> new AppException(ErrorCode.RAW_MATERIAL_NOT_FOUND, "Không tìm thấy vật tư với id: " + materialId));
-
-        List<RawMaterialMedia> savedMedia = new ArrayList<>();
-
-        for (MultipartFile file : files) {
-            if (!file.isEmpty()) {
-                // Upload vào Cloudinary  với folder
-                String folder = "raw_materials/" + materialId;
-                String imageUrl = cloudinaryService.uploadImageWithFolder(file, folder);
-                String publicId = cloudinaryService.extractPublicIdFromUrl(imageUrl);
-
-                // Tạo rmedia entity
-                RawMaterialMedia media = new RawMaterialMedia();
-                media.setRawMaterial(rawMaterial);
-                media.setMediaUrl(imageUrl);
-                media.setPublicId(publicId);media.setMediaType("IMAGE");
-
-                // Lưu vào media repository
-                savedMedia.add(mediaRepository.save(media));
-            }
+    private void normalizeDimensions(RawMaterial raw) {
+        if (raw.getDimensionType() == DimensionType.NONE) {
+            raw.setLength(null);
+            raw.setWidth(null);
+            raw.setHeight(null);
+        } else if (raw.getDimensionType() == DimensionType.TWO_D) {
+            raw.setHeight(null);
         }
-        return rawMaterialMapper.toMediaDtoList(savedMedia);
     }
 
-    public RawMaterialResponse findById(String rmID){
+    public RawMaterialResponse findById(String rmID) {
         RawMaterial raw = rawMaterialRepository.findById(rmID)
                 .orElseThrow(() -> new AppException(ErrorCode.RAW_MATERIAL_NOT_FOUND, "Không tìm thấy vật tư với ID: " + rmID));
         return rawMaterialMapper.toDto(raw);
-    }
-
-    //Xóa hết hình ảnh của vật tư theo id
-    @Transactional
-    public void deleteRMImages(String materialId) throws IOException {
-        // Lấy thông tin raw material
-        RawMaterial rawMaterial = rawMaterialRepository.findById(materialId)
-                .orElseThrow(() -> new RuntimeException("Không tìm thấy vật tư"));
-        // Delete from Cloudinary (you'd need to fetch and delete each public_id)
-        List<RawMaterialMedia> mediaList = new ArrayList<>(rawMaterial.getMediaList());
-        for (RawMaterialMedia media : mediaList) {
-            if (media.getPublicId() != null) {
-                try {
-                    cloudinaryService.deleteImage(media.getPublicId());
-                } catch (Exception e) {
-                    System.err.println("Error deleting image: " + e.getMessage());
-                }
-            }
-        }
-
-        // Xóa media bằng cách xóa khỏi collection
-        rawMaterial.getMediaList().clear();
-        rawMaterialRepository.save(rawMaterial);
     }
 
     // Hàm sắp xếp
